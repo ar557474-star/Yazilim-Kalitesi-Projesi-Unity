@@ -1,133 +1,61 @@
 using UnityEngine;
 
 /// <summary>
-/// Rafların (Shelf) her bir katına veya bölmesine yerleştirilen Trigger alanı.
-/// Kutuların rafa nizami oturmasını, raftan geri alınmasını ve yeşil yerleştirme önizlemesini (Highlight) yönetir.
+/// Raf bölmesi. Her bölmeye bir tane eklenir ve en fazla 1 kutu tutar.
+/// Bu objenin konumu = kutunun tabanının oturacağı nokta (raf tahtasının üst yüzeyi, orta).
 /// </summary>
-[RequireComponent(typeof(Collider))]
+[RequireComponent(typeof(BoxCollider))]
 public class ShelfSlot : MonoBehaviour
 {
-    [Header("Slot Noktası ve Görsel Önizleme (Highlight)")]
-    [Tooltip("Kargonun raf üzerinde tam olarak oturacağı Transform noktası (Boş bırakılırsa bu objenin kendi Transform'u kullanılır).")]
-    [SerializeField] private Transform slotPoint;
+    [Tooltip("Elde kutu varken boş bölmede görünen yarı saydam yeşil küp (Collider'ı OLMAMALI).")]
+    [SerializeField] private GameObject highlight;
 
-    [Tooltip("Oyuncu elinde kutuyla yaklaştığında açılacak yarı şeffaf yeşil önizleme objesi (Cube / Quad).")]
-    [SerializeField] private GameObject highlightVisual;
+    [Tooltip("Sahne başında bu bölmede duran kutu varsa buraya ver (opsiyonel).")]
+    [SerializeField] private CargoBox currentBox;
 
-    [Header("Slot Durumu (Salt Okunur / Başlangıç Ataması)")]
-    [Tooltip("Bu raf bölmesinde şu an kargo var mı?")]
-    [SerializeField] private bool isOccupied = false;
+    public bool IsOccupied => currentBox != null;
+    public CargoBox CurrentBox => currentBox;
 
-    [Tooltip("Şu an bu slotta duran kargo kutusu (Debug / Başlangıç ataması için).")]
-    [SerializeField] private GameObject currentBox;
-
-    // Dolu mu kontrolü (Hem bool hem de referans doğrulaması yapar)
-    public bool IsOccupied => isOccupied && currentBox != null;
-
-    // Slotta duran mevcut kargo kutusu referansı
-    public GameObject CurrentBox => currentBox;
-
-    // Kargonun yerleşeceği hedef nokta
-    public Transform SlotPoint => slotPoint != null ? slotPoint : transform;
-
-    /// <summary>
-    /// Bileşen ilk eklendiğinde Collider'ı otomatik olarak Trigger yapar.
-    /// </summary>
+    // Script ilk eklendiğinde collider'ı hazırlar
     private void Reset()
     {
-        Collider col = GetComponent<Collider>();
-        if (col != null)
-        {
-            col.isTrigger = true;
-        }
+        BoxCollider col = GetComponent<BoxCollider>();
+        col.isTrigger = true;
+        col.size = new Vector3(0.6f, 0.5f, 0.6f);
+        col.center = new Vector3(0f, 0.25f, 0f);
+
+        int layer = LayerMask.NameToLayer("ShelfSlot");
+        if (layer >= 0) gameObject.layer = layer;
     }
 
-    /// <summary>
-    /// Oyun başladığında slotun kendi görünümünü gizler, yeşil önizlemeyi kapatır ve başlangıç kutusu varsa yerleştirir.
-    /// </summary>
     private void Awake()
     {
-        if (slotPoint == null)
-        {
-            slotPoint = transform;
-        }
-
-        // 1. Trigger Collider kontrolü
-        Collider col = GetComponent<Collider>();
-        if (col != null && !col.isTrigger)
-        {
-            Debug.LogWarning($"[{name}] ShelfSlot üzerindeki Collider 'Is Trigger' olarak işaretlenmemiş! Otomatik aktif edildi.");
-            col.isTrigger = true;
-        }
-
-        // 2. Slot objesinin kendisinde bir MeshRenderer varsa oyun içinde görünmez yap (Trigger çalışmaya devam eder)
-        if (highlightVisual != gameObject)
-        {
-            MeshRenderer ownRenderer = GetComponent<MeshRenderer>();
-            if (ownRenderer != null)
-            {
-                ownRenderer.enabled = false;
-            }
-        }
-
-        // 3. Yeşil önizleme göstergesini oyun başında kapalı (SetActive(false)) duruma getir
         SetHighlight(false);
 
-        // 4. Eğer sahne başında slota bir kutu atanmışsa onu nizami oturt
-        if (currentBox != null)
+        // Sahne başında atanmış bir kutu varsa rafa oturt
+        CargoBox startBox = currentBox;
+        currentBox = null;
+        if (startBox != null)
         {
-            PlaceBox(currentBox);
-        }
-        else
-        {
-            isOccupied = false;
+            PlaceBox(startBox);
         }
     }
 
-    /// <summary>
-    /// Yeşil yerleştirme önizlemesini (highlightVisual) açar veya kapatır.
-    /// Slot doluysa güvenlik amacıyla önizleme her zaman kapalı tutulur.
-    /// </summary>
-    /// <param name="isActive">Önizleme aktif edilsin mi?</param>
-    public void SetHighlight(bool isActive)
+    /// <summary>Yeşil önizlemeyi açar/kapatır. Bölme doluysa hiç açılmaz.</summary>
+    public void SetHighlight(bool show)
     {
-        // Slot doluysa yeşil önizleme kesinlikle gösterilmez
-        bool shouldShow = isActive && !IsOccupied;
-
-        if (highlightVisual != null)
+        if (highlight != null)
         {
-            // Eğer kullanıcı yanlışlıkla Slot objesinin kendisini atadıysa sadece MeshRenderer'ı aç/kapat (Collider kapanmasın)
-            if (highlightVisual == gameObject)
-            {
-                MeshRenderer ownRenderer = GetComponent<MeshRenderer>();
-                if (ownRenderer != null)
-                {
-                    ownRenderer.enabled = shouldShow;
-                }
-            }
-            else if (highlightVisual.activeSelf != shouldShow)
-            {
-                highlightVisual.SetActive(shouldShow);
-            }
+            highlight.SetActive(show && !IsOccupied);
         }
     }
 
-    /// <summary>
-    /// Kargo kutusunu bu raf slotuna nizami olarak yerleştirir ve yeşil önizlemeyi kapatır.
-    /// </summary>
-    /// <param name="box">Yerleştirilecek kutu objesi.</param>
-    /// <returns>Yerleştirme başarılıysa true döner.</returns>
-    public bool PlaceBox(GameObject box)
+    /// <summary>Kutuyu bölmeye yerleştirir. Doluysa false döner.</summary>
+    public bool PlaceBox(CargoBox box)
     {
         if (box == null || IsOccupied) return false;
 
-        currentBox = box;
-        isOccupied = true;
-
-        // Slot dolduğu anda yeşil önizlemeyi otomatik kapat
-        SetHighlight(false);
-
-        // 1. Kutunun fiziğini kinematik yap (raftan düşmemesi ve kaymaması için)
+        // Fizik kapalı, kutu raftan düşmesin
         Rigidbody rb = box.GetComponent<Rigidbody>();
         if (rb != null)
         {
@@ -140,61 +68,49 @@ public class ShelfSlot : MonoBehaviour
             rb.useGravity = false;
         }
 
-        // 2. Kutunun Collider'ını aktif tut (OverlapSphere ile tekrar algılanabilmesi için)
+        // Collider açık kalmalı (tekrar alabilmek ve boyutunu ölçmek için)
         Collider col = box.GetComponent<Collider>();
+        if (col != null) col.enabled = true;
+
+        // Bölmeye bağla, dönüşü bölmeyle aynı yap
+        box.transform.SetParent(transform);
+        box.transform.localRotation = Quaternion.identity;
+        box.transform.localPosition = Vector3.zero;
+        Physics.SyncTransforms();
+
+        // Kutunun alt yüzeyi ve ortası bölmenin noktasına gelecek şekilde kaydır
         if (col != null)
         {
-            col.enabled = true;
+            Bounds b = col.bounds;
+            Vector3 bottomCenter = new Vector3(b.center.x, b.min.y, b.center.z);
+            box.transform.position += transform.position - bottomCenter;
         }
 
-        // 3. Kutuyu slotPoint'e bağla ve local pozisyon/rotasyonunu sıfırla
-        Transform targetPoint = SlotPoint;
-        box.transform.SetParent(targetPoint);
-        box.transform.localPosition = Vector3.zero;
-        box.transform.localRotation = Quaternion.identity;
-
-        // 4. Ürün Takip Sistemine kargonun rafa konulduğunu bildir
-        if (CargoTrackerManager.Instance != null)
-        {
-            CargoTrackerManager.Instance.SetCargoState(box, CargoState.Rafta);
-        }
-
-        Debug.Log($"[RAFA KONULDU] '{box.name}', '{name}' raf bölmesine yerleştirildi.");
+        currentBox = box;
+        box.State = BoxState.Rafta;
+        SetHighlight(false);
         return true;
     }
 
-    /// <summary>
-    /// Raftaki kutuyu geri alır ve slotu boş (isOccupied = false) durumuna getirir.
-    /// </summary>
-    /// <returns>Slottaki kutu objesini döner.</returns>
-    public GameObject RemoveBox()
+    /// <summary>Kutuyu bölmeden ayırır ve döndürür. Bölme boş kalır.</summary>
+    public CargoBox RemoveBox()
     {
         if (!IsOccupied) return null;
 
-        GameObject boxToReturn = currentBox;
-        ClearSlot();
-
-        Debug.Log($"[RAFTAN ALINDI] '{boxToReturn.name}', '{name}' raf bölmesinden alındı.");
-        return boxToReturn;
-    }
-
-    /// <summary>
-    /// Kutu doğrudan dışarıdan alındığında slot durumunu sıfırlar.
-    /// </summary>
-    public void ClearSlot()
-    {
+        CargoBox box = currentBox;
         currentBox = null;
-        isOccupied = false;
+        box.transform.SetParent(null);
+        return box;
     }
 
-    /// <summary>
-    /// Scene penceresinde raf slotunun konumunu ve dolu/boş durumunu görselleştirir.
-    /// </summary>
+    // Scene penceresinde bölmeyi göster: yeşil = boş, kırmızı = dolu
     private void OnDrawGizmos()
     {
-        Transform point = slotPoint != null ? slotPoint : transform;
-        Gizmos.color = (isOccupied && currentBox != null) ? new Color(1f, 0.3f, 0.3f, 0.8f) : new Color(0.2f, 1f, 0.4f, 0.8f);
-        Gizmos.matrix = Matrix4x4.TRS(point.position, point.rotation, Vector3.one);
-        Gizmos.DrawWireCube(Vector3.zero, new Vector3(0.45f, 0.45f, 0.45f));
+        BoxCollider col = GetComponent<BoxCollider>();
+        if (col == null) return;
+
+        Gizmos.color = IsOccupied ? Color.red : Color.green;
+        Gizmos.matrix = transform.localToWorldMatrix;
+        Gizmos.DrawWireCube(col.center, col.size);
     }
 }

@@ -7,11 +7,13 @@ public class PlayerMovement : MonoBehaviour
     private Vector2 inputVector;
     private Vector3 moveDir;
     private bool isWalking = false;
+    //private HandleCamera cam;
     void Start()
     {
         playerTransform = GetComponent<Transform>();
         gameInput = FindAnyObjectByType<GameInput>();
-        
+        //cam = FindAnyObjectByType<HandleCamera>();
+
     }
     // Update is called once per frame
     void Update()
@@ -34,8 +36,13 @@ public class PlayerMovement : MonoBehaviour
 
 
         playerTransform.position += moveDir * Time.deltaTime * 3;
+        /*if (moveDir != Vector3.zero)
+        {
+            Quaternion look = Quaternion.LookRotation(moveDir);
+            playerTransform.rotation = Quaternion.Slerp(playerTransform.rotation, look, Time.deltaTime * 10f);
+        }*/
 
-        playerTransform.forward = Vector3.Slerp(transform.forward, moveDir, Time.deltaTime);//player Rotation
+        //playerTransform.forward = Vector3.Slerp(transform.forward, moveDir, Time.deltaTime);//player Rotation
         isWalking = moveDir != Vector3.zero;
 
     }
