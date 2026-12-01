@@ -69,6 +69,9 @@ public class BoxSpawner : MonoBehaviour
 
     private Transform Origin => spawnPoint != null ? spawnPoint : transform;
 
+
+
+
     private void Start()
     {
         if (boxLayer.value == 0)
@@ -131,7 +134,7 @@ public class BoxSpawner : MonoBehaviour
     private int PickWaveSize()
     {
         int capacity = slotCount - CountActiveBoxes();
-
+        //int capacity = 8;
         List<int> valid = new List<int>();
         foreach (int option in waveSizeOptions)
         {
@@ -141,6 +144,7 @@ public class BoxSpawner : MonoBehaviour
         if (valid.Count == 0) return 0;
         return valid[Random.Range(0, valid.Count)];
     }
+   
 
     /// <summary>Teslim edilmemiş (yerde, elde veya rafta) kutu sayısı.</summary>
     private int CountActiveBoxes()

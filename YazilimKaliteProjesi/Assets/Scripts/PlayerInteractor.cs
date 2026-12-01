@@ -4,7 +4,7 @@ using TMPro;
 
 /// <summary>
 /// Player'a eklenir. Kameranın ortasından (crosshair) ray atar.
-/// E tuşu: kutu al / rafa koy / yere bırak.
+/// E tuşu: kutu al / rafa koy / masaya teslim et / yere bırak.
 /// </summary>
 public class PlayerInteractor : MonoBehaviour
 {
@@ -19,7 +19,7 @@ public class PlayerInteractor : MonoBehaviour
     [SerializeField] private TMP_Text hintText;
 
     [Header("Etkileşim")]
-    [Tooltip("Ray'in görebileceği layer'lar: Box, ShelfSlot (ve ileride DeliveryPoint). Player'ı SEÇME.")]
+    [Tooltip("Ray'in görebileceği layer'lar: Box, ShelfSlot, DeliveryPoint. Player'ı SEÇME.")]
     [SerializeField] private LayerMask interactMask;
 
     [Tooltip("Kameradan atılan ray'in uzunluğu.")]
@@ -34,7 +34,7 @@ public class PlayerInteractor : MonoBehaviour
     [Header("Crosshair Renkleri")]
     [SerializeField] private Color normalColor = Color.white;
     [SerializeField] private Color targetColor = Color.green;
-    [Tooltip("Elde kutu varken baktığın yer uygun değilse (başka kutu veya dolu bölme).")]
+    [Tooltip("Elde kutu varken baktığın yer uygun değilse (başka kutu, dolu bölme, sipariş yok).")]
     [SerializeField] private Color blockedColor = Color.red;
 
     private Camera cam;
@@ -53,14 +53,14 @@ public class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
-        ScanTarget(out ShelfSlot slot, out CargoBox box);
+        ScanTarget(out ShelfSlot slot, out CargoBox box, out DeliveryDesk desk);
 
         UpdateHighlight(slot);
-        UpdateUI(slot, box);
+        UpdateUI(slot, box, desk);
 
         if (gameInput.InteractPressed())
         {
-            Interact(slot, box);
+            Interact(slot, box, desk);
         }
     }
 
@@ -73,11 +73,12 @@ public class PlayerInteractor : MonoBehaviour
         }
     }
 
-    /// <summary>Crosshair'in baktığı yerdeki raf bölmesini ve kutuyu bulur.</summary>
-    private void ScanTarget(out ShelfSlot slot, out CargoBox box)
+    /// <summary>Crosshair'in baktığı yerdeki raf bölmesini, teslimat masasını ve kutuyu bulur.</summary>
+    private void ScanTarget(out ShelfSlot slot, out CargoBox box, out DeliveryDesk desk)
     {
         slot = null;
         box = null;
+        desk = null;
 
         Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         if (!Physics.Raycast(ray, out RaycastHit hit, rayDistance, interactMask, QueryTriggerInteraction.Collide))
@@ -88,12 +89,17 @@ public class PlayerInteractor : MonoBehaviour
             return;
 
         slot = hit.collider.GetComponentInParent<ShelfSlot>();
+        desk = hit.collider.GetComponentInParent<DeliveryDesk>();
         box = hit.collider.GetComponentInParent<CargoBox>();
 
-        // Rafta duran kutu: kutuyu bölmeden al
+        // Rafta veya masada duran kutu: kutuyu oradan al
         if (slot != null && slot.IsOccupied)
         {
             box = slot.CurrentBox;
+        }
+        if (desk != null && desk.HasBox)
+        {
+            box = desk.CurrentBox;
         }
     }
 
@@ -109,7 +115,7 @@ public class PlayerInteractor : MonoBehaviour
     }
 
     /// <summary>Crosshair rengini ve ipucu yazısını günceller.</summary>
-    private void UpdateUI(ShelfSlot slot, CargoBox box)
+    private void UpdateUI(ShelfSlot slot, CargoBox box, DeliveryDesk desk)
     {
         string hint = "";
         Color color = normalColor;
@@ -125,21 +131,36 @@ public class PlayerInteractor : MonoBehaviour
         }
         else
         {
-            if (slot != null && !slot.IsOccupied)
+            if (desk != null)
             {
-                // Boş bölme: koyulabilir
+                if (desk.HasBox)
+                {
+                    hint = "Masa dolu";
+                    color = blockedColor;
+                }
+                else if (!desk.HasOrder)
+                {
+                    hint = "Şu an sipariş yok";
+                    color = blockedColor;
+                }
+                else
+                {
+                    hint = $"[E] Teslim et  ({heldBox.UniqueId})";
+                    color = targetColor;
+                }
+            }
+            else if (slot != null && !slot.IsOccupied)
+            {
                 hint = $"[E] Rafa koy  ({heldBox.UniqueId})";
                 color = targetColor;
             }
             else if (slot != null)
             {
-                // Dolu bölme
                 hint = "Bu bölme dolu";
                 color = blockedColor;
             }
             else if (box != null)
             {
-                // Yerdeki başka bir kutu
                 hint = "Elin dolu";
                 color = blockedColor;
             }
@@ -156,11 +177,16 @@ public class PlayerInteractor : MonoBehaviour
     }
 
     /// <summary>E tuşuna basılınca ne yapılacağına karar verir.</summary>
-    private void Interact(ShelfSlot slot, CargoBox box)
+    private void Interact(ShelfSlot slot, CargoBox box, DeliveryDesk desk)
     {
         if (!IsHolding)
         {
-            if (slot != null && slot.IsOccupied)
+            if (desk != null && desk.HasBox)
+            {
+                // Masadaki yanlış kutuyu geri al
+                PickUp(desk.TakeBox());
+            }
+            else if (slot != null && slot.IsOccupied)
             {
                 PickUp(slot.RemoveBox());
             }
@@ -171,16 +197,19 @@ public class PlayerInteractor : MonoBehaviour
         }
         else
         {
-            if (slot != null && !slot.IsOccupied)
+            if (desk != null)
+            {
+                if (!desk.HasBox) DeliverToDesk(desk);
+            }
+            else if (slot != null && !slot.IsOccupied)
             {
                 PlaceOnShelf(slot);
             }
             else if (slot == null && box == null)
             {
-                // İleride: burada DeliveryPoint kontrolü eklenecek
                 DropToGround();
             }
-            // Dolu bölme: bir şey yapma (tek ürün kuralı)
+            // Dolu bölme veya başka kutu: bir şey yapma
         }
     }
 
@@ -217,6 +246,16 @@ public class PlayerInteractor : MonoBehaviour
     private void PlaceOnShelf(ShelfSlot slot)
     {
         if (slot.PlaceBox(heldBox))
+        {
+            heldBox = null;
+            SetCarryAnim(false);
+        }
+    }
+
+    private void DeliverToDesk(DeliveryDesk desk)
+    {
+        // Sipariş yoksa masa kutuyu kabul etmez, kutu elde kalır
+        if (desk.TryDeliver(heldBox))
         {
             heldBox = null;
             SetCarryAnim(false);
