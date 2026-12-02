@@ -28,6 +28,10 @@ public class BoxSpawner : MonoBehaviour
     [Tooltip("En fazla kaç dalga gelsin. 0 = sınırsız (raf kapasitesi yine sınırlar).")]
     [SerializeField] private int maxWaves = 0;
 
+    [Header("Kutu Sınırı")]
+    [Tooltip("Aynı anda sahnede bulunabilecek en fazla kutu (teslim edilmemişler). 0 = sadece raf bölmesi sayısı sınırlar. Raf sayısından büyük girsen de raf sayısı geçilmez.")]
+    [SerializeField] private int maxActiveBoxes = 0;
+
     [Header("Konum")]
     [Tooltip("Kutuların dizileceği alanın merkezi (zeminde boş bir obje). Boşsa bu objenin kendisi kullanılır.")]
     [SerializeField] private Transform spawnPoint;
@@ -69,8 +73,8 @@ public class BoxSpawner : MonoBehaviour
 
     private Transform Origin => spawnPoint != null ? spawnPoint : transform;
 
-
-
+    // Gerçek sınır: raf bölmesi sayısı ve (varsa) senin koyduğun maksimumdan küçük olanı
+    private int EffectiveLimit => maxActiveBoxes > 0 ? Mathf.Min(slotCount, maxActiveBoxes) : slotCount;
 
     private void Start()
     {
@@ -82,6 +86,7 @@ public class BoxSpawner : MonoBehaviour
 
         // Kapasite: sahnedeki toplam raf bölmesi sayısı
         slotCount = FindObjectsByType<ShelfSlot>(FindObjectsSortMode.None).Length;
+        Debug.Log($"[BoxSpawner] Raf bölmesi sayısı: {slotCount}, geçerli kutu sınırı: {EffectiveLimit}");
 
         if (notificationPanel != null) notificationPanel.SetActive(false);
 
@@ -133,8 +138,8 @@ public class BoxSpawner : MonoBehaviour
     /// <summary>Raflarda boş yer kalmadıysa 0 döner, yoksa sığan bir dalga boyutu seçer.</summary>
     private int PickWaveSize()
     {
-        int capacity = slotCount - CountActiveBoxes();
-        //int capacity = 8;
+        int capacity = EffectiveLimit - CountActiveBoxes();
+
         List<int> valid = new List<int>();
         foreach (int option in waveSizeOptions)
         {
@@ -144,7 +149,6 @@ public class BoxSpawner : MonoBehaviour
         if (valid.Count == 0) return 0;
         return valid[Random.Range(0, valid.Count)];
     }
-   
 
     /// <summary>Teslim edilmemiş (yerde, elde veya rafta) kutu sayısı.</summary>
     private int CountActiveBoxes()

@@ -14,7 +14,13 @@ public class DeliveryDesk : MonoBehaviour
     [Tooltip("Doğru kutu masaya konduktan kaç saniye sonra kaybolsun.")]
     [SerializeField] private float hideDelay = 0.5f;
 
+    [Tooltip("Kutunun teslim için duracağı nokta (masanın üstündeki boş obje). Boşsa bu objenin kendi konumu kullanılır.")]
+    [SerializeField] private Transform placePoint;
+
     private CargoBox currentBox;
+
+    // Kutunun oturacağı nokta (atanmamışsa bu objenin kendisi)
+    private Transform PlacePoint => placePoint != null ? placePoint : transform;
 
     public bool HasBox => currentBox != null;
     public CargoBox CurrentBox => currentBox;
@@ -103,7 +109,7 @@ public class DeliveryDesk : MonoBehaviour
         Collider col = box.GetComponent<Collider>();
         if (col != null) col.enabled = true;
 
-        box.transform.SetParent(transform);
+        box.transform.SetParent(PlacePoint);
         box.transform.localRotation = Quaternion.identity;
         box.transform.localPosition = Vector3.zero;
         Physics.SyncTransforms();
@@ -112,7 +118,7 @@ public class DeliveryDesk : MonoBehaviour
         {
             Bounds b = col.bounds;
             Vector3 bottomCenter = new Vector3(b.center.x, b.min.y, b.center.z);
-            box.transform.position += transform.position - bottomCenter;
+            box.transform.position += PlacePoint.position - bottomCenter;
         }
 
         currentBox = box;
@@ -124,8 +130,14 @@ public class DeliveryDesk : MonoBehaviour
         BoxCollider col = GetComponent<BoxCollider>();
         if (col == null) return;
 
+        // Etkileşim alanı (ray'in çarpacağı trigger)
         Gizmos.color = Color.cyan;
         Gizmos.matrix = transform.localToWorldMatrix;
         Gizmos.DrawWireCube(col.center, col.size);
+
+        // Kutunun duracağı nokta
+        Gizmos.matrix = Matrix4x4.identity;
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawWireSphere(PlacePoint.position, 0.1f);
     }
 }
